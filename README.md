@@ -41,7 +41,7 @@ ModNexusProje/
    - `Veritabani_Sifirla.bat` dosyasına çift tıklayın (veya `01_Veritabani_Sema_ve_Mantik.sql` ve `02_Ornek_Veriler.sql` dosyalarını pgAdmin'de sırayla çalıştırın).
    - Komut satırından çalıştırmak için: `cd WebUygulamasi && dotnet run -- --db-sifirla`
 
-3. **Uygulamayı Başlatma:**
+3. **Uygulamayı Başlatma:*
    - `Calistir.bat` dosyasına çift tıklayın (veya `cd WebUygulamasi && dotnet run`).
    - Uygulama `http://localhost:5000` adresinde açılır. Üst menüdeki ay/güneş düğmesiyle **Açık / Koyu Tema** geçişi yapılabilir (seçim tarayıcıda saklanır).
 
