@@ -1,0 +1,248 @@
+@model IEnumerable<WebUygulamasi.Modpack>
+@{
+    ViewData["Title"] = "Mod Paketlerim";
+    var oyunlar = ViewBag.Oyunlar as IEnumerable<WebUygulamasi.Game> ?? Enumerable.Empty<WebUygulamasi.Game>();
+    var seciliPaket = ViewBag.SeciliPaket as WebUygulamasi.Modpack;
+    var pakettekiModlar = ViewBag.PakettekiModlar as IEnumerable<WebUygulamasi.ModItem> ?? Enumerable.Empty<WebUygulamasi.ModItem>();
+    var eklenebilirModlar = ViewBag.EklenebilirModlar as IEnumerable<WebUygulamasi.ModItem> ?? Enumerable.Empty<WebUygulamasi.ModItem>();
+    var analizSonuclari = ViewBag.AnalizSonuclari as IEnumerable<WebUygulamasi.AnalysisResult>;
+    var analizCalistiMi = ViewBag.AnalizCalistiMi as bool? ?? false;
+}
+
+<div class="row g-3">
+    <!-- SOL KOLON: PAKET LİSTESİ VE YENİ PAKET FORMU -->
+    <div class="col-md-4">
+        <div class="kart p-3 mb-3">
+            <h6 class="fw-bold mb-2 text-body"><i class="bi bi-folder-plus text-primary me-2"></i>Yeni Mod Paketi</h6>
+            <form asp-action="PaketOlustur" method="post">
+                @Html.AntiForgeryToken()
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Oyun</label>
+                    <select name="gameId" class="form-select form-select-sm" required>
+                        @foreach (var o in oyunlar)
+                        {
+                            <option value="@o.GameId">@o.Title (v@(o.CurrentPatch))</option>
+                        }
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Paket Adı</label>
+                    <input type="text" name="paketAdi" class="form-control form-control-sm" placeholder="Örn: Skyrim Kurulumum" required />
+                </div>
+                <button type="submit" class="btn btn-zumrut btn-sm w-100 fw-semibold">Paketi Oluştur</button>
+            </form>
+        </div>
+
+        <div class="kart p-3">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold mb-0 text-body"><i class="bi bi-collection text-secondary me-2"></i>Kayıtlı Paketlerim</h6>
+                <span class="badge bg-secondary">@Model.Count()</span>
+            </div>
+
+            <div class="list-group list-group-flush border rounded">
+                @if (!Model.Any())
+                {
+                    <div class="p-3 text-center text-muted small">Henüz paketiniz bulunmuyor.</div>
+                }
+                @foreach (var p in Model)
+                {
+                    var aktif = (seciliPaket != null && seciliPaket.PackId == p.PackId);
+                    var rozet = p.HealthStatus switch { "HEALTHY" => "bg-success", "WARNING" => "bg-warning text-dark", _ => "bg-danger" };
+                    <a href="@Url.Action("Paketler", new { seciliPaketId = p.PackId })"
+                       class="list-group-item list-group-item-action d-flex justify-content-between align-items-center @(aktif ? "border-primary bg-primary-subtle text-body" : "")">
+                        <div>
+                            <div class="fw-bold small">
+                                @p.PackName
+                                @if (p.UnreadAlertCount > 0)
+                                {
+                                    <span class="badge rounded-pill bg-danger ms-1" title="Okunmamış uyarı">@p.UnreadAlertCount</span>
+                                }
+                            </div>
+                            <small class="text-muted" style="font-size: 0.75rem;">@p.GameTitle • @p.ModCount Mod</small>
+                        </div>
+                        <span class="badge @rozet">@p.HealthStatus</span>
+                    </a>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- SAĞ KOLON: SEÇİLİ PAKETİN DETAYI, MOD EKLEME VE UYUMLULUK ANALİZİ -->
+    <div class="col-md-8">
+        @if (seciliPaket == null)
+        {
+            <div class="kart p-5 text-center text-muted">
+                <i class="bi bi-box-seam display-4 d-block mb-2"></i>
+                Lütfen soldaki listeden bir paket seçin veya yeni bir mod paketi oluşturun.
+            </div>
+        }
+        else
+        {
+            var pBadge = seciliPaket.HealthStatus switch { "HEALTHY" => "bg-success", "WARNING" => "bg-warning text-dark", _ => "bg-danger" };
+
+            <div class="kart p-3 mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <div class="d-flex align-items-center gap-2">
+                        <h5 class="fw-bold mb-0 text-body">@seciliPaket.PackName</h5>
+                        <span class="badge @pBadge">@seciliPaket.HealthStatus</span>
+                    </div>
+                    <div class="text-muted small">
+                        <strong>Oyun:</strong> @seciliPaket.GameTitle |
+                        <strong>Oluşturulma:</strong> @seciliPaket.CreatedAt.ToString("dd.MM.yyyy HH:mm")
+                    </div>
+                </div>
+                <div class="d-flex gap-2">
+                    <a href="@Url.Action("Paketler", new { seciliPaketId = seciliPaket.PackId, analizCalistir = true })" class="btn btn-zumrut btn-sm fw-semibold">
+                        <i class="bi bi-shield-check me-1"></i> Uyumluluğu Kontrol Et (fn_analyze_modpack)
+                    </a>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" title="Paket Adını Düzenle" data-bs-toggle="modal" data-bs-target="#paketDuzenleModal">
+                        <i class="bi bi-pencil"></i>
+                    </button>
+                    <form asp-action="PaketSil" method="post" class="d-inline" onsubmit="return confirm('Paketi silmek istediğinize emin misiniz?');">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="packId" value="@seciliPaket.PackId" />
+                        <button type="submit" class="btn btn-outline-danger btn-sm" title="Paketi Sil"><i class="bi bi-trash"></i></button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- ANALİZ SONUCU TABLOSU (fn_analyze_modpack ÇIKTISI) -->
+            @if (analizCalistiMi && analizSonuclari != null)
+            {
+                <div class="kart p-3 mb-3 border-warning">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold mb-0 text-body"><i class="bi bi-activity text-warning me-2"></i>Uyumluluk Raporu (PL/pgSQL fn_analyze_modpack)</h6>
+                        <span class="badge bg-body-tertiary text-body border">@analizSonuclari.Count() Sorun</span>
+                    </div>
+                    @if (!analizSonuclari.Any())
+                    {
+                        <div class="alert alert-success py-2 mb-0 small"><i class="bi bi-check-circle me-1"></i> Harika! Pakette hiçbir eksik bağımlılık, çakışma veya bozuk mod bulunamadı.</div>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm table-hover mb-0" style="font-size: 0.85rem;">
+                                <thead class="table-light">
+                                    <tr><th>Sorun</th><th>Ciddiyet</th><th>İlgili Mod</th><th>Açıklama</th></tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var r in analizSonuclari)
+                                    {
+                                        var b = r.Severity == "WARNING" ? "bg-warning text-dark" : "bg-danger";
+                                        <tr>
+                                            <td class="fw-bold">@r.IssueType</td>
+                                            <td><span class="badge @b">@r.Severity</span></td>
+                                            <td>@r.ModName</td>
+                                            <td>@r.Detail</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            }
+
+            <!-- Paket İçi Modlar ve Mod Ekleme -->
+            <div class="row g-3">
+                <div class="col-md-7">
+                    <div class="kart p-3 h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="fw-bold mb-0 text-body">Paket İçeriği</h6>
+                            <span class="badge bg-secondary">@pakettekiModlar.Count() Mod</span>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-hover mb-0 align-middle" style="font-size: 0.85rem;">
+                                <thead class="table-light">
+                                    <tr><th>#</th><th>Mod</th><th>Sürüm / Yama</th><th>Durum</th><th class="text-end">İşlem</th></tr>
+                                </thead>
+                                <tbody>
+                                    @if (!pakettekiModlar.Any())
+                                    {
+                                        <tr><td colspan="5" class="text-center py-3 text-muted">Pakette henüz mod yok.</td></tr>
+                                    }
+                                    @foreach (var m in pakettekiModlar)
+                                    {
+                                        var b = m.Status switch { "ACTIVE" => "bg-success", "OUTDATED" => "bg-warning text-dark", _ => "bg-danger" };
+                                        <tr>
+                                            <td class="text-muted">@m.LoadOrder</td>
+                                            <td class="fw-semibold">@m.Name</td>
+                                            <td class="small text-muted"><code>v@(m.VersionNo)</code> / v@(m.SupportedPatch)</td>
+                                            <td><span class="badge @b">@m.Status</span></td>
+                                            <td class="text-end">
+                                                <form asp-action="PakettenModCikar" method="post" class="d-inline">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="packId" value="@seciliPaket.PackId" />
+                                                    <input type="hidden" name="modId" value="@m.ModId" />
+                                                    <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2" title="Paketten Çıkar">&times;</button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-5">
+                    <div class="kart p-3 h-100">
+                        <h6 class="fw-bold mb-2 text-body"><i class="bi bi-plus-circle text-success me-1"></i>Pakete Mod Ekle</h6>
+                        <p class="text-muted small mb-2">Yalnızca <strong>@seciliPaket.GameTitle</strong> modları listelenir (Trigger 3 koruması).</p>
+
+                        @if (!eklenebilirModlar.Any())
+                        {
+                            <div class="bg-body-tertiary border rounded small text-muted text-center py-3">Eklenebilecek başka mod kalmadı.</div>
+                        }
+                        else
+                        {
+                            <form asp-action="PaketeModEkle" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="packId" value="@seciliPaket.PackId" />
+                                <div class="mb-2">
+                                    <label class="form-label small fw-semibold">Mod Seçin</label>
+                                    <select name="modId" class="form-select form-select-sm" required>
+                                        @foreach (var m in eklenebilirModlar)
+                                        {
+                                            var durumEk = m.Status != "ACTIVE" ? $" [{m.Status}]" : "";
+                                            <option value="@m.ModId">@m.Name (@m.Category)@durumEk</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label small fw-semibold">Sıra (Load Order)</label>
+                                    <input type="number" name="sira" class="form-control form-control-sm" value="@(pakettekiModlar.Count() + 1)" min="1" required />
+                                </div>
+                                <button type="submit" class="btn btn-zumrut btn-sm w-100 fw-semibold">Modu Ekle</button>
+                            </form>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- MODAL: PAKET ADINI DÜZENLE -->
+            <div class="modal fade" id="paketDuzenleModal" tabindex="-1">
+                <div class="modal-dialog modal-sm">
+                    <div class="modal-content">
+                        <form asp-action="PaketGuncelle" method="post">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="packId" value="@seciliPaket.PackId" />
+                            <div class="modal-header">
+                                <h6 class="modal-title fw-bold">Paket Adını Düzenle</h6>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                            </div>
+                            <div class="modal-body">
+                                <label class="form-label small fw-semibold">Yeni Paket Adı</label>
+                                <input type="text" name="paketAdi" class="form-control form-control-sm" value="@seciliPaket.PackName" maxlength="100" required />
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">İptal</button>
+                                <button type="submit" class="btn btn-zumrut btn-sm">Güncelle</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</div>

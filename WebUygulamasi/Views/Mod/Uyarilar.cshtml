@@ -1,0 +1,130 @@
+@model IEnumerable<WebUygulamasi.PackAlert>
+@{
+    ViewData["Title"] = "Uyarılar ve Yönetim";
+    var kullanicilar = ViewBag.Kullanicilar as IEnumerable<WebUygulamasi.User>;
+    int aktifKullaniciId = ViewBag.AktifKullaniciId is int id ? id : 0;
+}
+
+<!-- 1. ZAYIF VARLIK PAKET UYARILARI -->
+<div class="kart p-3 mb-4 shadow-sm">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <div>
+            <h6 class="fw-bold mb-0 text-body"><i class="bi bi-bell text-warning me-2"></i>Paket Sağlık Uyarıları (Zayıf Varlık - pack_alerts)</h6>
+            <small class="text-muted">Trigger 1 (trg_on_mod_status_change) tarafından üretilen paket bildirimleri</small>
+        </div>
+        <span class="badge bg-body-tertiary text-body border">@Model.Count() Uyarı</span>
+    </div>
+
+    @if (!Model.Any())
+    {
+        <div class="text-center py-4 text-muted small">
+            <i class="bi bi-check2-circle text-success fs-3 d-block mb-1"></i>
+            Paketlerinizde herhangi bir uyarı veya bozulma kaydı yok.
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.85rem;">
+                <thead class="table-light">
+                    <tr><th>Paket</th><th>Kısmi No</th><th>Mesaj</th><th>Tarih</th><th>Durum</th><th class="text-end">İşlem</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in Model)
+                    {
+                        <tr class="@(!a.IsRead ? "table-warning bg-opacity-25" : "")">
+                            <td class="fw-bold">@a.PackName</td>
+                            <td><span class="badge bg-secondary font-monospace">#@a.AlertNo</span></td>
+                            <td>@a.Message</td>
+                            <td class="text-muted">@a.CreatedAt.ToString("dd.MM.yyyy HH:mm")</td>
+                            <td>
+                                @if (a.IsRead) { <span class="badge bg-body-tertiary text-muted border">Okundu</span> }
+                                else { <span class="badge bg-warning text-dark">Yeni</span> }
+                            </td>
+                            <td class="text-end">
+                                <div class="btn-group btn-group-sm">
+                                    @if (!a.IsRead)
+                                    {
+                                        <form asp-action="UyariOkundu" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="packId" value="@a.PackId" />
+                                            <input type="hidden" name="alertNo" value="@a.AlertNo" />
+                                            <button type="submit" class="btn btn-outline-success py-0 px-2" title="Okundu"><i class="bi bi-check2"></i></button>
+                                        </form>
+                                    }
+                                    <form asp-action="UyariSil" method="post" class="d-inline ms-1" onsubmit="return confirm('Uyarıyı silmek istiyor musunuz?');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="packId" value="@a.PackId" />
+                                        <input type="hidden" name="alertNo" value="@a.AlertNo" />
+                                        <button type="submit" class="btn btn-outline-danger py-0 px-2" title="Sil"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<!-- 2. ADMIN KULLANICI VE ROL YÖNETİMİ (Yalnızca Admin ise görünür) -->
+@if (User.IsInRole("ADMIN") && kullanicilar != null)
+{
+    <div class="kart p-3 shadow-sm border-danger">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <div>
+                <h6 class="fw-bold mb-0 text-body"><i class="bi bi-shield-lock text-danger me-2"></i>Kullanıcı ve Rol Yönetimi</h6>
+                <small class="text-muted">3 Yetki Rolü: USER, DEVELOPER, ADMIN</small>
+            </div>
+            <span class="badge bg-danger">Yalnızca ADMIN</span>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.85rem;">
+                <thead class="table-light">
+                    <tr><th>ID</th><th>Kullanıcı Adı</th><th>E-Posta</th><th>Mevcut Rol</th><th>Kayıt</th><th class="text-end">Rol Güncelle</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var u in kullanicilar)
+                    {
+                        var rb = u.Role switch { "ADMIN" => "bg-danger", "DEVELOPER" => "bg-primary", _ => "bg-success" };
+                        bool kendiOturumu = (u.UserId == aktifKullaniciId);
+                        <tr>
+                            <td class="text-muted font-monospace">#@u.UserId</td>
+                            <td class="fw-bold">
+                                @u.Username
+                                @if (kendiOturumu)
+                                {
+                                    <span class="badge bg-body-tertiary text-body border ms-1">Mevcut Oturum</span>
+                                }
+                            </td>
+                            <td class="text-muted">@u.Email</td>
+                            <td><span class="badge @rb">@u.Role</span></td>
+                            <td class="text-muted">@u.CreatedAt.ToString("dd.MM.yyyy")</td>
+                            <td class="text-end">
+                                @if (kendiOturumu)
+                                {
+                                    <span class="text-muted small">Aktif yönetici rolü değiştirilemez</span>
+                                }
+                                else
+                                {
+                                    <form asp-action="RolGuncelle" method="post" class="d-inline-flex gap-1 justify-content-end align-items-center">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="userId" value="@u.UserId" />
+                                        <select name="yeniRol" class="form-select form-select-sm py-0" style="width: auto;">
+                                            <option value="USER" selected="@(u.Role == "USER")">USER</option>
+                                            <option value="DEVELOPER" selected="@(u.Role == "DEVELOPER")">DEVELOPER</option>
+                                            <option value="ADMIN" selected="@(u.Role == "ADMIN")">ADMIN</option>
+                                        </select>
+                                        <button type="submit" class="btn btn-outline-primary btn-sm py-0 px-2">Kaydet</button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

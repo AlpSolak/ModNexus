@@ -1,0 +1,74 @@
+@{
+    ViewData["Title"] = "Hesap Erişimi";
+    bool kayitAktif = (ViewBag.AktifSekme as string) == "kayit";
+}
+
+<div class="row justify-content-center my-4">
+    <div class="col-md-5">
+        <div class="kart p-4 shadow-sm">
+            <div class="text-center mb-3">
+                <i class="bi bi-shield-lock-fill text-primary display-5"></i>
+                <h4 class="fw-bold mt-2 mb-1">ModNexus</h4>
+                <p class="text-muted small mb-0">Oyun Modu ve Uyumluluk Yönetim Sistemi</p>
+            </div>
+
+            <ul class="nav nav-tabs nav-fill mb-3" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link @(!kayitAktif ? "active fw-semibold" : "")" data-bs-toggle="tab" data-bs-target="#girisSekmesi" type="button" role="tab">
+                        <i class="bi bi-box-arrow-in-right me-1"></i> Giriş Yap
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link @(kayitAktif ? "active fw-semibold" : "")" data-bs-toggle="tab" data-bs-target="#kayitSekmesi" type="button" role="tab">
+                        <i class="bi bi-person-plus me-1"></i> Kayıt Ol
+                    </button>
+                </li>
+            </ul>
+
+            <div class="tab-content">
+                <!-- GİRİŞ SEKME İÇERİĞİ -->
+                <div class="tab-pane fade @(!kayitAktif ? "show active" : "")" id="girisSekmesi" role="tabpanel">
+                    <form asp-action="Giris" method="post" autocomplete="off">
+                        @Html.AntiForgeryToken()
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Kullanıcı Adı veya E-Posta</label>
+                            <input type="text" name="kullanici" class="form-control" required />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Şifre</label>
+                            <input type="password" name="sifre" class="form-control" required />
+                        </div>
+                        <button type="submit" class="btn btn-zumrut w-100 py-2 fw-semibold">Giriş Yap</button>
+                    </form>
+
+                    <div class="bg-body-tertiary rounded border mt-3 mb-0 p-2 small text-muted">
+                        <strong class="text-body">Hazır Hesaplar:</strong><br />
+                        Yönetici (<code>ADMIN</code>): <code>admin</code> / <code>admin123</code><br />
+                        Geliştirici (<code>DEVELOPER</code>): <code>developer</code> / <code>developer123</code><br />
+                        Üye (<code>USER</code>): <code>user</code> / <code>user123</code>
+                    </div>
+                </div>
+
+                <!-- KAYIT SEKME İÇERİĞİ -->
+                <div class="tab-pane fade @(kayitAktif ? "show active" : "")" id="kayitSekmesi" role="tabpanel">
+                    <form asp-action="Kayit" method="post" autocomplete="off">
+                        @Html.AntiForgeryToken()
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Kullanıcı Adı</label>
+                            <input type="text" name="kullanici" class="form-control" maxlength="40" minlength="3" required />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">E-Posta</label>
+                            <input type="email" name="email" class="form-control" maxlength="100" required />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Şifre (En az 6 karakter)</label>
+                            <input type="password" name="sifre" class="form-control" minlength="6" required />
+                        </div>
+                        <button type="submit" class="btn btn-zumrut w-100 py-2 fw-semibold">Üye Kaydını Tamamla</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

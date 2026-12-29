@@ -1,0 +1,16 @@
+# .NET build çıktıları
+WebUygulamasi/bin/
+WebUygulamasi/obj/
+bin/
+obj/
+
+# Gerçek bağlantı bilgisi / yerel sırlar
+WebUygulamasi/appsettings.json
+
+# IDE ve işletim sistemi dosyaları
+.vs/
+.vscode/
+*.user
+*.suo
+Thumbs.db
+.DS_Store

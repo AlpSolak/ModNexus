@@ -1,0 +1,747 @@
+@model IEnumerable<WebUygulamasi.ModItem>
+@{
+    ViewData["Title"] = "Mod Kataloğu";
+    var oyunlar = ViewBag.Oyunlar as IEnumerable<WebUygulamasi.Game> ?? Enumerable.Empty<WebUygulamasi.Game>();
+    var tumModlar = ViewBag.TumModlar as IEnumerable<WebUygulamasi.ModItem> ?? Model;
+    var yetkiliMi = User.IsInRole("DEVELOPER") || User.IsInRole("ADMIN");
+    var adminMi = User.IsInRole("ADMIN");
+}
+
+<!-- Dinamik JS formları için gizli CSRF token taşıyıcısı -->
+<div id="csrfTokenHolder" class="d-none">@Html.AntiForgeryToken()</div>
+
+<!-- 1. OYUNLAR VE YAMA BİLGİSİ -->
+<div class="kart p-3 mb-3">
+    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+        <h6 class="fw-bold mb-0 text-body"><i class="bi bi-controller text-primary me-2"></i>Kayıtlı Oyunlar ve Güncel Yamalar</h6>
+        @if (adminMi)
+        {
+            <div class="d-flex gap-2">
+                <button class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#oyunEkleModal">
+                    <i class="bi bi-plus-circle me-1"></i> Yeni Oyun Ekle
+                </button>
+                <button class="btn btn-warning btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#yamaModal">
+                    <i class="bi bi-arrow-up-circle me-1"></i> Yeni Yama Yayınla (sp_update_game_patch)
+                </button>
+            </div>
+        }
+    </div>
+    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-4 g-2">
+        @foreach (var o in oyunlar)
+        {
+            var secili = (ViewBag.SeciliOyunId != null && (int)ViewBag.SeciliOyunId == o.GameId);
+            <div class="col">
+                <div class="p-2 border rounded bg-body-tertiary d-flex justify-content-between align-items-center h-100 @(secili ? "border-primary bg-primary-subtle" : "")">
+                    <div class="me-2 overflow-hidden">
+                        <a href="@Url.Action("Katalog", "Mod", new { gameId = (secili ? null : (int?)o.GameId) })" class="text-decoration-none fw-bold text-body small d-block text-truncate" title="@o.Title">
+                            @o.Title
+                        </a>
+                        <div class="text-muted text-truncate" style="font-size: 0.72rem;">@o.Studio (@o.ReleaseYear)</div>
+                    </div>
+                    <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                        <span class="badge bg-dark">v@(o.CurrentPatch)</span>
+                        @if (adminMi)
+                        {
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" title="Oyunu Düzenle" onclick="oyunDuzenleAc(@o.GameId)">
+                                <i class="bi bi-pencil" style="font-size: 0.75rem;"></i>
+                            </button>
+                            <form asp-action="OyunSil" method="post" class="d-inline" onsubmit="return confirm('Bu oyunu ve bağlı tüm modları silmek istiyor musunuz?');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="gameId" value="@o.GameId" />
+                                <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-1" title="Oyunu Sil">
+                                    <i class="bi bi-trash" style="font-size: 0.75rem;"></i>
+                                </button>
+                            </form>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+<!-- 2. PARAMETRELİ DİNAMİK ARAMA VE FİLTRE ÇUBUĞU -->
+<div class="kart p-3 mb-3">
+    <form method="get" asp-action="Katalog">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold text-muted">Arama (Ad / Açıklama)</label>
+                <input type="text" name="arama" class="form-control form-control-sm" placeholder="Mod adı veya kelime ara..." value="@ViewBag.Arama" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted">Oyun</label>
+                <select name="gameId" class="form-select form-select-sm">
+                    <option value="">-- Tüm Oyunlar --</option>
+                    @foreach (var o in oyunlar)
+                    {
+                        var sel = (ViewBag.SeciliOyunId != null && (int)ViewBag.SeciliOyunId == o.GameId);
+                        <option value="@o.GameId" selected="@sel">@o.Title</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold text-muted">Kategori</label>
+                <select name="kategori" class="form-select form-select-sm">
+                    <option value="">-- Tümü --</option>
+                    @foreach (var kat in new[] { "Grafik", "Oynanis", "Arayuz", "Arac", "Ses" })
+                    {
+                        var sel = (ViewBag.SeciliKategori as string == kat);
+                        <option value="@kat" selected="@sel">@kat</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold text-muted">Durum</label>
+                <select name="durum" class="form-select form-select-sm">
+                    <option value="">-- Tümü --</option>
+                    @foreach (var st in new[] { "ACTIVE", "OUTDATED", "BROKEN" })
+                    {
+                        var sel = (ViewBag.SeciliDurum as string == st);
+                        <option value="@st" selected="@sel">@st</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-1 d-flex gap-1">
+                <button type="submit" class="btn btn-zumrut btn-sm w-100" title="Filtrele"><i class="bi bi-funnel-fill"></i></button>
+                <a asp-action="Katalog" class="btn btn-outline-secondary btn-sm" title="Temizle"><i class="bi bi-x-lg"></i></a>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- 3. MOD LİSTESİ TABLOSU -->
+<div class="kart p-3 shadow-sm">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0 text-body">
+            <i class="bi bi-puzzle me-2 text-info"></i>Mod Kataloğu
+            <span class="badge bg-body-tertiary text-body border ms-2">@Model.Count() Mod</span>
+        </h5>
+        @if (yetkiliMi)
+        {
+            <button class="btn btn-zumrut btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modEkleModal">
+                <i class="bi bi-plus-lg me-1"></i> Yeni Mod Ekle
+            </button>
+        }
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Oyun</th>
+                    <th>Mod Adı</th>
+                    <th>Kategori</th>
+                    <th>Sürüm</th>
+                    <th>Yama</th>
+                    <th>Yazar</th>
+                    <th>Durum</th>
+                    <th class="text-end">İşlemler</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (!Model.Any())
+                {
+                    <tr><td colspan="8" class="text-center py-4 text-muted">Kriterlere uygun mod bulunamadı.</td></tr>
+                }
+                @foreach (var m in Model)
+                {
+                    var rozet = m.Status switch { "ACTIVE" => "bg-success", "OUTDATED" => "bg-warning text-dark", _ => "bg-danger" };
+                    <tr>
+                        <td class="small fw-semibold text-secondary">@m.GameTitle</td>
+                        <td>
+                            <strong class="text-body">@m.Name</strong>
+                            @if (!string.IsNullOrEmpty(m.Description))
+                            {
+                                <div class="text-muted small text-truncate" style="max-width: 260px;" title="@m.Description">@m.Description</div>
+                            }
+                        </td>
+                        <td><span class="badge bg-body-tertiary text-body border">@m.Category</span></td>
+                        <td><code>v@(m.VersionNo)</code></td>
+                        <td><span class="badge bg-secondary">v@(m.SupportedPatch)</span></td>
+                        <td class="small text-muted">@m.AuthorName</td>
+                        <td><span class="badge @rozet">@m.Status</span></td>
+                        <td class="text-end">
+                            <div class="btn-group btn-group-sm">
+                                <button type="button" class="btn btn-outline-info" onclick="iliskileriGoster(@m.ModId)">
+                                    <i class="bi bi-diagram-3 me-1"></i> İlişkiler
+                                </button>
+                                @if (yetkiliMi)
+                                {
+                                    <button type="button" class="btn btn-outline-secondary" title="Modu Düzenle" onclick="modDuzenleAc(@m.ModId)">
+                                        <i class="bi bi-pencil"></i>
+                                    </button>
+                                    <form asp-action="ModSil" method="post" class="d-inline" onsubmit="return confirm('Bu modu silmek istiyor musunuz?');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="modId" value="@m.ModId" />
+                                        <button type="submit" class="btn btn-outline-danger rounded-end" title="Modu Sil"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ================= BOOTSTRAP MODALLARI ================= -->
+
+<!-- MODAL: YENİ MOD EKLE -->
+<div class="modal fade" id="modEkleModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form asp-action="ModEkle" method="post">
+                @Html.AntiForgeryToken()
+                <div class="modal-header">
+                    <h6 class="modal-title fw-bold">Yeni Mod Ekle</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Oyun</label>
+                        <select name="GameId" id="ekleModOyunSecici" class="form-select form-select-sm" required>
+                            @foreach (var o in oyunlar)
+                            {
+                                <option value="@o.GameId" data-patch="@o.CurrentPatch">@o.Title (Yama: v@(o.CurrentPatch))</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Mod Adı</label>
+                        <input type="text" name="Name" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Kategori</label>
+                            <select name="Category" class="form-select form-select-sm" required>
+                                <option value="Grafik">Grafik</option>
+                                <option value="Oynanis">Oynanis</option>
+                                <option value="Arayuz">Arayuz</option>
+                                <option value="Arac">Arac</option>
+                                <option value="Ses">Ses</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Sürüm</label>
+                            <input type="text" name="VersionNo" class="form-control form-control-sm" value="1.0" required />
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Desteklenen Yama</label>
+                            <input type="text" name="SupportedPatch" id="ekleModYamaInput" class="form-control form-control-sm" placeholder="Örn: 4.04" required />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Başlangıç Durumu</label>
+                            <select name="Status" class="form-select form-select-sm" required>
+                                <option value="ACTIVE">ACTIVE</option>
+                                <option value="OUTDATED">OUTDATED</option>
+                                <option value="BROKEN">BROKEN</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Açıklama</label>
+                        <textarea name="Description" class="form-control form-control-sm" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-zumrut btn-sm">Kaydet</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: MOD DÜZENLE -->
+<div class="modal fade" id="modDuzenleModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form asp-action="ModGuncelle" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="ModId" id="duzenleModId" />
+                <div class="modal-header">
+                    <h6 class="modal-title fw-bold">Mod Bilgilerini Güncelle</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Oyun</label>
+                        <select name="GameId" id="duzenleModGameId" class="form-select form-select-sm" disabled>
+                            @foreach (var o in oyunlar)
+                            {
+                                <option value="@o.GameId">@o.Title (v@(o.CurrentPatch))</option>
+                            }
+                        </select>
+                        <div class="form-text">Modun ait olduğu oyun veri bütünlüğü nedeniyle değiştirilemez.</div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Mod Adı</label>
+                        <input type="text" name="Name" id="duzenleModName" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Kategori</label>
+                            <select name="Category" id="duzenleModCategory" class="form-select form-select-sm" required>
+                                <option value="Grafik">Grafik</option>
+                                <option value="Oynanis">Oynanis</option>
+                                <option value="Arayuz">Arayuz</option>
+                                <option value="Arac">Arac</option>
+                                <option value="Ses">Ses</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Sürüm</label>
+                            <input type="text" name="VersionNo" id="duzenleModVersion" class="form-control form-control-sm" required />
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Desteklenen Yama</label>
+                            <input type="text" name="SupportedPatch" id="duzenleModPatch" class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Durum (Trigger 1)</label>
+                            <select name="Status" id="duzenleModStatus" class="form-select form-select-sm" required>
+                                <option value="ACTIVE">ACTIVE</option>
+                                <option value="OUTDATED">OUTDATED</option>
+                                <option value="BROKEN">BROKEN</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Açıklama</label>
+                        <textarea name="Description" id="duzenleModDesc" class="form-control form-control-sm" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-zumrut btn-sm">Güncelle</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: YAMA YAYINLA (sp_update_game_patch) -->
+<div class="modal fade" id="yamaModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form asp-action="YamaYayinla" method="post">
+                @Html.AntiForgeryToken()
+                <div class="modal-header bg-warning-subtle">
+                    <h6 class="modal-title fw-bold text-warning-emphasis"><i class="bi bi-lightning-charge me-1"></i> Yeni Yama Yayınla (sp_update_game_patch)</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-info small py-2 mb-3">
+                        Oyunun yaması güncellendiğinde, eski yamasında kalan tüm <code>ACTIVE</code> modlar otomatik olarak <code>OUTDATED</code> olur ve Trigger 1 paketlere uyarı yazar.
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Oyun</label>
+                        <select name="gameId" class="form-select form-select-sm" required>
+                            @foreach (var o in oyunlar)
+                            {
+                                <option value="@o.GameId">@o.Title (Mevcut: v@(o.CurrentPatch))</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Yeni Yama Kodu</label>
+                        <input type="text" name="yeniYama" class="form-control form-control-sm" placeholder="Örn: 4.05 veya 1.6.1180" required />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-warning btn-sm fw-semibold">Yamayı Yayınla (Procedure)</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: YENİ OYUN EKLE -->
+<div class="modal fade" id="oyunEkleModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form asp-action="OyunEkle" method="post">
+                @Html.AntiForgeryToken()
+                <div class="modal-header">
+                    <h6 class="modal-title fw-bold">Yeni Oyun Ekle</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Oyun Başlığı</label>
+                        <input type="text" name="Title" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Stüdyo</label>
+                        <input type="text" name="Studio" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Aktif Yama</label>
+                            <input type="text" name="CurrentPatch" class="form-control form-control-sm" value="1.0" required />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Çıkış Yılı</label>
+                            <input type="number" name="ReleaseYear" class="form-control form-control-sm" value="2023" min="1990" max="2035" required />
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-primary btn-sm">Kaydet</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: OYUN DÜZENLE -->
+<div class="modal fade" id="oyunDuzenleModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form asp-action="OyunGuncelle" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="GameId" id="duzenleOyunId" />
+                <div class="modal-header">
+                    <h6 class="modal-title fw-bold">Oyun Bilgilerini Güncelle</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Oyun Başlığı</label>
+                        <input type="text" name="Title" id="duzenleOyunTitle" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Stüdyo</label>
+                        <input type="text" name="Studio" id="duzenleOyunStudio" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Aktif Yama</label>
+                            <input type="text" name="CurrentPatch" id="duzenleOyunPatch" class="form-control form-control-sm" readonly />
+                            <div class="form-text">Yama güncellemek için &quot;Yeni Yama Yayınla&quot; düğmesini kullanın.</div>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Çıkış Yılı</label>
+                            <input type="number" name="ReleaseYear" id="duzenleOyunYear" class="form-control form-control-sm" min="1990" max="2035" required />
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-zumrut btn-sm">Güncelle</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: MOD İLİŞKİLERİ (Trigger 2 Döngü ve Çakışma Denetimi) -->
+<div class="modal fade" id="iliskiModal" tabindex="-1">
+    <div class="modal-dialog @(yetkiliMi ? "modal-xl" : "modal-lg")">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-light py-2">
+                <h6 class="modal-title fw-bold"><i class="bi bi-diagram-3 me-2"></i><span id="modalModAdi">Mod</span> İlişkileri</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-secondary small py-2 mb-3">
+                    <strong>Trigger 2 (trg_prevent_invalid_relation):</strong> Farklı oyun kuralı ve <code>WITH RECURSIVE</code> döngüsel bağımlılık (A &rarr; B &rarr; ... &rarr; A) veritabanında engellenir.
+                </div>
+
+                <div class="table-responsive border rounded mb-3">
+                    <table class="table table-sm table-striped align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Kaynak Mod</th>
+                                <th>İlişki Türü</th>
+                                <th>Hedef Mod</th>
+                                <th>Not</th>
+                                @if (yetkiliMi) { <th class="text-end">İşlem</th> }
+                            </tr>
+                        </thead>
+                        <tbody id="iliskiTabloGovde"></tbody>
+                    </table>
+                </div>
+
+                @if (yetkiliMi)
+                {
+                    <form asp-action="IliskiEkle" method="post" class="card p-2 bg-body-tertiary border">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="kaynakModId" id="formKaynakModId" />
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Tür</label>
+                                <select name="iliskiTipi" class="form-select form-select-sm" required>
+                                    <option value="REQUIRES">REQUIRES (Zorunlu)</option>
+                                    <option value="CONFLICTS">CONFLICTS (Çakışır)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Hedef Mod</label>
+                                <select name="hedefModId" id="hedefModSecici" class="form-select form-select-sm" required></select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Not</label>
+                                <input type="text" name="not" class="form-control form-control-sm" placeholder="Opsiyonel" />
+                            </div>
+                            <div class="col-md-2">
+                                <button type="submit" class="btn btn-zumrut btn-sm w-100">Kural Ekle</button>
+                            </div>
+                        </div>
+                    </form>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    const tumModlar = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(tumModlar.Select(m => new {
+        m.ModId, m.GameId, m.GameTitle, m.Name, m.Category, m.VersionNo, m.SupportedPatch, m.Status, m.Description
+    })));
+    const tumOyunlar = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(oyunlar.Select(o => new {
+        o.GameId, o.Title, o.Studio, o.CurrentPatch, o.ReleaseYear
+    })));
+    const yetkiliKullanici = @(yetkiliMi ? "true" : "false");
+
+    function csrfInputOlustur() {
+        const mevcut = document.querySelector('#csrfTokenHolder input[name="__RequestVerificationToken"]');
+        const inp = document.createElement('input');
+        inp.type = 'hidden';
+        inp.name = '__RequestVerificationToken';
+        inp.value = mevcut ? mevcut.value : '';
+        return inp;
+    }
+
+    // Yeni Mod Ekle modalında oyun değiştiğinde desteklenen yamayı otomatik doldur
+    const ekleModOyun = document.getElementById('ekleModOyunSecici');
+    const ekleModYama = document.getElementById('ekleModYamaInput');
+    if (ekleModOyun && ekleModYama) {
+        const yamaSenkronla = () => {
+            const seciliOpt = ekleModOyun.options[ekleModOyun.selectedIndex];
+            if (seciliOpt && seciliOpt.dataset.patch) {
+                ekleModYama.value = seciliOpt.dataset.patch;
+            }
+        };
+        ekleModOyun.addEventListener('change', yamaSenkronla);
+        yamaSenkronla();
+    }
+
+    function oyunDuzenleAc(gameId) {
+        const oyun = tumOyunlar.find(o => o.GameId === gameId);
+        if (!oyun) return;
+        document.getElementById('duzenleOyunId').value = oyun.GameId;
+        document.getElementById('duzenleOyunTitle').value = oyun.Title;
+        document.getElementById('duzenleOyunStudio').value = oyun.Studio;
+        document.getElementById('duzenleOyunPatch').value = oyun.CurrentPatch;
+        document.getElementById('duzenleOyunYear').value = oyun.ReleaseYear;
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('oyunDuzenleModal')).show();
+    }
+
+    function modDuzenleAc(modId) {
+        const mod = tumModlar.find(m => m.ModId === modId);
+        if (!mod) return;
+        document.getElementById('duzenleModId').value = mod.ModId;
+        document.getElementById('duzenleModGameId').value = mod.GameId;
+        document.getElementById('duzenleModName').value = mod.Name;
+        document.getElementById('duzenleModCategory').value = mod.Category;
+        document.getElementById('duzenleModVersion').value = mod.VersionNo;
+        document.getElementById('duzenleModPatch').value = mod.SupportedPatch;
+        document.getElementById('duzenleModStatus').value = mod.Status;
+        document.getElementById('duzenleModDesc').value = mod.Description || '';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('modDuzenleModal')).show();
+    }
+
+    function iliskileriGoster(modId) {
+        const kaynakMod = tumModlar.find(m => m.ModId === modId);
+        if (!kaynakMod) return;
+
+        document.getElementById('modalModAdi').textContent = kaynakMod.Name;
+
+        const formKaynak = document.getElementById('formKaynakModId');
+        if (formKaynak) formKaynak.value = modId;
+
+        const secici = document.getElementById('hedefModSecici');
+        if (secici) {
+            secici.innerHTML = '';
+            const bosOpt = document.createElement('option');
+            bosOpt.value = '';
+            bosOpt.textContent = 'Hedef seçiniz...';
+            secici.appendChild(bosOpt);
+
+            const ayniOyun = tumModlar.filter(m => m.GameId === kaynakMod.GameId && m.ModId !== modId);
+            const digerOyunlar = tumModlar.filter(m => m.GameId !== kaynakMod.GameId);
+
+            if (ayniOyun.length > 0) {
+                const grp1 = document.createElement('optgroup');
+                grp1.label = 'Aynı Oyunun Modları';
+                ayniOyun.forEach(m => {
+                    const opt = document.createElement('option');
+                    opt.value = m.ModId;
+                    opt.textContent = m.Name;
+                    grp1.appendChild(opt);
+                });
+                secici.appendChild(grp1);
+            }
+
+            if (digerOyunlar.length > 0) {
+                const grp2 = document.createElement('optgroup');
+                grp2.label = 'Diğer Oyunlar (Trigger 2 Testi)';
+                digerOyunlar.forEach(m => {
+                    const opt = document.createElement('option');
+                    opt.value = m.ModId;
+                    opt.textContent = `${m.Name} [${m.GameTitle}]`;
+                    grp2.appendChild(opt);
+                });
+                secici.appendChild(grp2);
+            }
+        }
+
+        const govde = document.getElementById('iliskiTabloGovde');
+        govde.innerHTML = '';
+        const yukleniyorTr = document.createElement('tr');
+        const yukleniyorTd = document.createElement('td');
+        yukleniyorTd.colSpan = yetkiliKullanici ? 5 : 4;
+        yukleniyorTd.className = 'text-center py-2 text-muted';
+        yukleniyorTd.textContent = 'İlişkiler yükleniyor...';
+        yukleniyorTr.appendChild(yukleniyorTd);
+        govde.appendChild(yukleniyorTr);
+
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('iliskiModal')).show();
+
+        fetch(`/Mod/IliskileriGetir?modId=${modId}`)
+            .then(r => r.json())
+            .then(res => {
+                govde.innerHTML = '';
+                if (!res.basarili || !res.veri || res.veri.length === 0) {
+                    const tr = document.createElement('tr');
+                    const td = document.createElement('td');
+                    td.colSpan = yetkiliKullanici ? 5 : 4;
+                    td.className = 'text-center py-2 text-muted';
+                    td.textContent = 'Bu mod için henüz tanımlı bir ilişki kuralı bulunmuyor.';
+                    tr.appendChild(td);
+                    govde.appendChild(tr);
+                    return;
+                }
+
+                res.veri.forEach(item => {
+                    const tr = document.createElement('tr');
+
+                    const tdSrc = document.createElement('td');
+                    tdSrc.className = 'fw-semibold';
+                    tdSrc.textContent = item.sourceModName;
+                    tr.appendChild(tdSrc);
+
+                    const tdTip = document.createElement('td');
+                    const badge = document.createElement('span');
+                    badge.className = 'badge ' + (item.relationType === 'REQUIRES' ? 'bg-primary' : 'bg-danger');
+                    badge.textContent = item.relationType;
+                    tdTip.appendChild(badge);
+                    tr.appendChild(tdTip);
+
+                    const tdTgt = document.createElement('td');
+                    tdTgt.className = 'fw-semibold';
+                    tdTgt.textContent = item.targetModName;
+                    tr.appendChild(tdTgt);
+
+                    const tdNot = document.createElement('td');
+                    tdNot.className = 'small text-muted';
+                    tdNot.textContent = item.note || '-';
+                    tr.appendChild(tdNot);
+
+                    if (yetkiliKullanici) {
+                        const tdIslem = document.createElement('td');
+                        tdIslem.className = 'text-end text-nowrap';
+
+                        // Güncelleme formu (Tür + Not)
+                        const updForm = document.createElement('form');
+                        updForm.action = '/Mod/IliskiGuncelle';
+                        updForm.method = 'post';
+                        updForm.className = 'd-inline-flex gap-1 align-items-center me-1';
+                        updForm.appendChild(csrfInputOlustur());
+
+                        const uSrc = document.createElement('input');
+                        uSrc.type = 'hidden'; uSrc.name = 'kaynakModId'; uSrc.value = item.sourceModId;
+                        const uTgt = document.createElement('input');
+                        uTgt.type = 'hidden'; uTgt.name = 'hedefModId'; uTgt.value = item.targetModId;
+                        updForm.appendChild(uSrc);
+                        updForm.appendChild(uTgt);
+
+                        const selTip = document.createElement('select');
+                        selTip.name = 'iliskiTipi';
+                        selTip.className = 'form-select form-select-sm py-0';
+                        selTip.style.width = 'auto';
+                        ['REQUIRES', 'CONFLICTS'].forEach(t => {
+                            const o = document.createElement('option');
+                            o.value = t; o.textContent = t;
+                            if (item.relationType === t) o.selected = true;
+                            selTip.appendChild(o);
+                        });
+                        updForm.appendChild(selTip);
+
+                        const inpNot = document.createElement('input');
+                        inpNot.type = 'text';
+                        inpNot.name = 'not';
+                        inpNot.value = item.note || '';
+                        inpNot.placeholder = 'Not';
+                        inpNot.className = 'form-control form-control-sm py-0';
+                        inpNot.style.width = '110px';
+                        updForm.appendChild(inpNot);
+
+                        const btnUpd = document.createElement('button');
+                        btnUpd.type = 'submit';
+                        btnUpd.className = 'btn btn-outline-primary btn-sm py-0 px-2';
+                        btnUpd.title = 'Kuralı Güncelle';
+                        btnUpd.textContent = 'Kaydet';
+                        updForm.appendChild(btnUpd);
+                        tdIslem.appendChild(updForm);
+
+                        // Silme formu
+                        const delForm = document.createElement('form');
+                        delForm.action = '/Mod/IliskiSil';
+                        delForm.method = 'post';
+                        delForm.className = 'd-inline';
+                        delForm.appendChild(csrfInputOlustur());
+
+                        const dSrc = document.createElement('input');
+                        dSrc.type = 'hidden'; dSrc.name = 'kaynakModId'; dSrc.value = item.sourceModId;
+                        const dTgt = document.createElement('input');
+                        dTgt.type = 'hidden'; dTgt.name = 'hedefModId'; dTgt.value = item.targetModId;
+                        delForm.appendChild(dSrc);
+                        delForm.appendChild(dTgt);
+
+                        const btnDel = document.createElement('button');
+                        btnDel.type = 'submit';
+                        btnDel.className = 'btn btn-outline-danger btn-sm py-0 px-2';
+                        btnDel.title = 'Kuralı Sil';
+                        btnDel.textContent = '×';
+                        delForm.appendChild(btnDel);
+                        tdIslem.appendChild(delForm);
+
+                        tr.appendChild(tdIslem);
+                    }
+
+                    govde.appendChild(tr);
+                });
+            })
+            .catch(() => {
+                govde.innerHTML = '';
+                const tr = document.createElement('tr');
+                const td = document.createElement('td');
+                td.colSpan = yetkiliKullanici ? 5 : 4;
+                td.className = 'text-danger py-2 text-center';
+                td.textContent = 'İlişkiler yüklenirken hata oluştu.';
+                tr.appendChild(td);
+                govde.appendChild(tr);
+            });
+    }
+</script>
+}
