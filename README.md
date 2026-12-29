@@ -12,7 +12,6 @@ ModNexusProje/
 ├── Veritabani_Sifirla.bat            # Veritabanını tek tıkla sıfırlar ve örnek verileri yükler
 ├── 01_Veritabani_Sema_ve_Mantik.sql  # 7 saf 3NF tablo, 4 indeks, 3 Trigger, 1 Procedure, 1 Function
 ├── 02_Ornek_Veriler.sql              # 3 kullanıcı, 4 oyun, 18 mod, 7 ilişki ve 6 mod paketi
-├── BMT311_Proje_Raporu.docx          # Proje raporu
 ├── README.md
 └── WebUygulamasi/                    # C# .NET 8 ASP.NET Core MVC (Npgsql + Dapper + BCrypt)
     ├── Program.cs                    # --db-sifirla CLI modu, Dapper eşlemesi ve Cookie auth
